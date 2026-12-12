@@ -1,0 +1,30 @@
+﻿name: Windows build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and run self-tests
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path artifacts -Force | Out-Null
+          $test = Join-Path $PWD 'artifacts/LayoutFix.Tests.exe'
+          .\Build.ps1 -Console -Output $test
+          & $test --self-test
+          if ($LASTEXITCODE -ne 0) { throw "Self-tests failed ($LASTEXITCODE)." }
+          $app = Join-Path $PWD 'artifacts/LayoutFix.exe'
+          .\Build.ps1 -Output $app
+          $process = Start-Process -FilePath $app -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Windows build failed its self-test ($($process.ExitCode))." }
+

@@ -1,0 +1,18 @@
+﻿# Build and local editor output
+*.exe
+*.dll
+*.pdb
+*.zip
+bin/
+obj/
+artifacts/
+.vs/
+*.user
+*.suo
+
+# Personal settings
+options.tsv
+preferences.tsv
+*.tmp
+Thumbs.db
+
