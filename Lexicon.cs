@@ -72,6 +72,13 @@ namespace LayoutFix
 
         internal string Suggest(string keys, bool fromGreek)
         {
+            string reason;
+            return Suggest(keys, fromGreek, out reason);
+        }
+
+        internal string Suggest(string keys, bool fromGreek, out string reason)
+        {
+            reason = "Η λέξη δεν έχει υποστηριζόμενη ακολουθία πλήκτρων.";
             if (!IsKeySequence(keys)) return null;
             string key = keys.ToLowerInvariant();
             Vocabulary words = vocabulary;
@@ -79,13 +86,28 @@ namespace LayoutFix
 
             bool allowed;
             if (preferences.TryGetValue(PreferenceKey(key, fromGreek), out allowed))
+            {
+                reason = allowed ? "Εφαρμόστηκε προσωπικός κανόνας." : "Υπάρχει προσωπική εξαίρεση (F10).";
                 return allowed ? Convert(keys, fromGreek) : null;
+            }
 
-            if (LetterCount(key) < 3 || target == null) return null;
+            reason = "Η λέξη έχει λιγότερα από τρία γράμματα.";
+            if (LetterCount(key) < 3) return null;
             bool validSource = fromGreek
                 ? words.Greek.ContainsKey(key) || words.GreekWithoutAccent.ContainsKey(key)
                 : words.English.ContainsKey(key);
-            return validSource ? null : RenderTarget(words, keys, target, fromGreek);
+            reason = "Η λέξη αναγνωρίζεται ήδη στην ενεργή γλώσσα.";
+            if (validSource) return null;
+            if (target == null)
+            {
+                reason = !fromGreek && key.IndexOf(';') < 0 &&
+                    (words.PersonalGreekWithoutAccent.ContainsKey(key) || words.GreekWithoutAccent.ContainsKey(key))
+                    ? "Υπάρχουν περισσότεροι από ένας δυνατοί τονισμοί."
+                    : "Δεν βρέθηκε αντιστοίχιση στο λεξικό της άλλης γλώσσας.";
+                return null;
+            }
+            reason = "Βρέθηκε αντιστοίχιση στο λεξικό.";
+            return RenderTarget(words, keys, target, fromGreek);
         }
 
         internal string Convert(string keys, bool fromGreek)

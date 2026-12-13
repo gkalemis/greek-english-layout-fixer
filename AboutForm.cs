@@ -8,7 +8,7 @@ namespace LayoutFix
 {
     internal static class ProjectInfo
     {
-        internal const string Version = "0.1.8-alpha";
+        internal const string Version = "0.1.9-alpha";
         internal const string Title = "LayoutFix v" + Version;
         internal const string Author = "Καλέμης Γεώργιος";
         internal const string GitHubProfile = "https://github.com/gkalemis";

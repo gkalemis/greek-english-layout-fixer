@@ -32,9 +32,11 @@ namespace LayoutFix
         private bool quotedCode;
         private volatile bool enabled = true;
         private bool preferencesDirty;
+        internal string LastDecision { get; private set; }
 
         internal Keyboard(Lexicon lexicon, Options options)
         {
+            LastDecision = "Δεν υπάρχει ακόμη απόφαση διόρθωσης.";
             this.lexicon = lexicon;
             this.options = options;
             keyboardProc = OnKey;
@@ -106,7 +108,8 @@ namespace LayoutFix
             CorrectionMode mode = settings.HasRules ? settings.ForProcess(ProcessName(window)) : CorrectionMode.Automatic;
             if (mode == CorrectionMode.Disabled)
             {
-                approvedFocus = null;
+                if (generation == Volatile.Read(ref focusChanges))
+                    approvedFocus = new FocusSnapshot(window, nativeFocus, generation, "disabled", mode);
                 return;
             }
 
@@ -136,7 +139,8 @@ namespace LayoutFix
             FocusSnapshot focus = approvedFocus;
             IntPtr layout;
             bool greek;
-            if (!options.ShowLanguage || !TryCurrentLayout(focus, out layout) || !Native.TryLanguage(layout, out greek))
+            if (!options.ShowLanguage || focus == null || focus.Mode == CorrectionMode.Disabled ||
+                !TryCurrentLayout(focus, out layout) || !Native.TryLanguage(layout, out greek))
                 return;
 
             if (layout != observedLayout)
@@ -218,9 +222,17 @@ namespace LayoutFix
         {
             FocusSnapshot focus = approvedFocus;
             IntPtr layout;
-            bool greek;
-            if (!TryCurrentLayout(focus, out layout) || !Native.TryLanguage(layout, out greek))
+            bool greek = false;
+            string unavailable = null;
+            if (!TryCurrentLayout(focus, out layout))
+                unavailable = "Το ενεργό πεδίο επεξεργασίας δεν αναγνωρίστηκε.";
+            else if (focus.Mode == CorrectionMode.Disabled)
+                unavailable = "Η διόρθωση είναι ανενεργή για αυτήν την εφαρμογή.";
+            else if (!Native.TryLanguage(layout, out greek))
+                unavailable = "Η ενεργή διάταξη πληκτρολογίου δεν υποστηρίζεται.";
+            if (unavailable != null)
             {
+                if (key == 0x20 || key == 0x78) LastDecision = unavailable;
                 Reset(false);
                 currentField = null;
                 return false;
@@ -266,15 +278,24 @@ namespace LayoutFix
                     return false;
                 if (edit.SwitchedTo != IntPtr.Zero) Native.RequestLayout(focus.NativeFocus, edit.Layout);
                 Remember(edit.Keys, edit.FromGreek, false);
+                LastDecision = "Έγινε αναίρεση και αποθηκεύτηκε προσωπική εξαίρεση.";
                 return true;
             }
 
+            bool justCorrected = lastEdit != null;
             lastEdit = null;
             if (key == 0x20 || key == 0x78)
             {
                 bool manual = key == 0x78;
-                bool corrected = !shift && CorrectWord(focus, layout, greek, manual, manual ? "" : " ", "");
-                if (!manual && !corrected) Reset(false);
+                WordCandidate word = token.Current ?? (manual ? token.Previous : null);
+                if (token.Blocked && !justCorrected) LastDecision = "Το τμήμα προστατεύτηκε ως πιθανή διεύθυνση, αρχείο ή κώδικας, ή περιέχει μη υποστηριζόμενα πλήκτρα.";
+                else if (word == null && manual) LastDecision = "Δεν υπάρχει διαθέσιμη προηγούμενη λέξη για το F9.";
+                bool corrected = !shift && word != null && CorrectWord(focus, layout, greek, word, manual, manual ? "" : " ", "");
+                if (!manual && !corrected)
+                {
+                    if (shift) token.Clear(false);
+                    else token.FinishSpace();
+                }
                 return corrected;
             }
 
@@ -297,13 +318,18 @@ namespace LayoutFix
             }
             else if (!shift && key == 0xBC)
             {
-                if (token.Punctuation.Length == 0 && CorrectWord(focus, layout, greek, false, "", ","))
+                WordCandidate word = token.Current;
+                if (word != null && word.Punctuation.Length == 0 && CorrectWord(focus, layout, greek, word, false, "", ","))
                     return true;
                 token.EndWith(',');
             }
             else if (!shift && key == 0xBE)
             {
                 token.EndWith('.');
+            }
+            else if (shift && (key == 0x31 || (!greek && key == 0xBF)))
+            {
+                token.EndWith(key == 0x31 ? '!' : '?');
             }
             else if (key >= 'A' && key <= 'Z' && (!greek || key != 'Q'))
             {
@@ -321,26 +347,47 @@ namespace LayoutFix
             return false;
         }
 
-        private bool CorrectWord(FocusSnapshot focus, IntPtr layout, bool greek, bool manual,
+        private bool CorrectWord(FocusSnapshot focus, IntPtr layout, bool greek, WordCandidate word, bool manual,
             string ending, string newPunctuation)
         {
-            if (token.Blocked || !token.HasWord || (!manual && (focus.Mode != CorrectionMode.Automatic || quotedCode)))
+            if (!manual && focus.Mode != CorrectionMode.Automatic)
+            {
+                LastDecision = "Η εφαρμογή είναι σε λειτουργία «Μόνο χειροκίνητα».";
                 return false;
+            }
+            if (!manual && (word.Punctuation.Contains("!") || word.Punctuation.Contains("?")))
+            {
+                LastDecision = "Μετά από θαυμαστικό ή ερωτηματικό η λέξη διορθώνεται με F9.";
+                return false;
+            }
 
-            string sequence = token.Keys;
-            string typedPunctuation = token.Punctuation;
+            string sequence = word.Keys;
             string original = Lexicon.Render(sequence, greek);
-            if (original == null || !Lexicon.IsKeySequence(sequence) ||
-                (!manual && TypingToken.LooksLikeIdentifier(sequence))) return false;
-            string replacement = manual ? lexicon.Convert(sequence, greek) : lexicon.Suggest(sequence, greek);
-            if (replacement == null || replacement == original) return false;
-
-            string punctuation = typedPunctuation + newPunctuation;
-            if (!Native.Replace(original.Length + typedPunctuation.Length, replacement + punctuation, ending))
+            if (!manual && (quotedCode || TypingToken.LooksLikeIdentifier(sequence)))
+            {
+                LastDecision = "Η αυτόματη διόρθωση παρέλειψε πιθανό κώδικα ή αναγνωριστικό.";
                 return false;
+            }
+            string reason = "Το F9 δεν βρήκε μετατροπή για τη λέξη.";
+            string replacement = original == null || !Lexicon.IsKeySequence(sequence) ? null : manual ? lexicon.Convert(sequence, greek) :
+                lexicon.Suggest(sequence, greek, out reason);
+            if (replacement == null || replacement == original)
+            {
+                LastDecision = reason;
+                return false;
+            }
+
+            string punctuation = word.Punctuation + newPunctuation;
+            ending = new string(' ', word.Spaces) + ending;
+            if (!Native.Replace(original.Length + word.Punctuation.Length + word.Spaces, replacement + punctuation, ending))
+            {
+                LastDecision = "Τα Windows δεν επιβεβαίωσαν την εισαγωγή της διόρθωσης.";
+                return false;
+            }
             Reset(manual || newPunctuation.Length > 0);
             IntPtr switched = SwitchLayout(focus, layout, !greek);
             lastEdit = new Edit(sequence, greek, original + punctuation, replacement + punctuation, ending, layout, switched);
+            LastDecision = manual ? "Έγινε χειροκίνητη διόρθωση με F9." : "Έγινε αυτόματη διόρθωση.";
             if (manual) Remember(sequence, greek, true);
             return true;
         }

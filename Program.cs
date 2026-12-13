@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("LayoutFix")]
 [assembly: AssemblyDescription("Greek and English keyboard layout correction")]
-[assembly: AssemblyVersion("0.1.8.0")]
+[assembly: AssemblyVersion("0.1.9.0")]
 [assembly: AssemblyInformationalVersion(LayoutFix.ProjectInfo.Version)]
 
 namespace LayoutFix
@@ -119,9 +119,12 @@ namespace LayoutFix
                     }
                 }
             });
+            menu.Items.Add("Γιατί δεν διορθώθηκε;", null, (sender, args) => MessageBox.Show(
+                keyboard.Enabled ? keyboard.LastDecision : "Το LayoutFix βρίσκεται σε παύση.",
+                "Γιατί δεν διορθώθηκε;", MessageBoxButtons.OK, MessageBoxIcon.Information));
             menu.Items.Add("Συντομεύσεις", null, (sender, args) => MessageBox.Show(
                 "Κενό · Αυτόματη διόρθωση, ακόμη και μετά από κόμμα ή τελεία\n" +
-                "F9 · Διόρθωση λέξης και αποθήκευση προτίμησης\n" +
+                "F9 · Διόρθωση λέξης πριν ή αμέσως μετά το κενό και αποθήκευση προτίμησης\n" +
                 "F10 · Άμεση αναίρεση και εξαίρεση της λέξης\nCtrl+Shift+F8 · Διόρθωση επιλεγμένου κειμένου", Title));
             menu.Items.Add("Περί…", null, (sender, args) =>
             {

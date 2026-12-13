@@ -60,13 +60,38 @@ namespace LayoutFix
                 Equal("παράδειγμα;\t🙂 123", lexicon.ConvertSelection("paradeigma;\t🙂 123", false));
                 Equal("παράδειγμα και αγγλικά", lexicon.ConvertSelection("paradeigma και agglik;a", false));
 
+                string reason;
+                Equal(null, lexicon.Suggest("pote", false, out reason));
+                Equal("Υπάρχουν περισσότεροι από ένας δυνατοί τονισμοί.", reason);
+                Equal(null, lexicon.Suggest("hello", false, out reason));
+                Equal("Η λέξη αναγνωρίζεται ήδη στην ενεργή γλώσσα.", reason);
+                lexicon.Remember("paradeigma", false, false);
+                Equal(null, lexicon.Suggest("paradeigma", false, out reason));
+                Equal("Υπάρχει προσωπική εξαίρεση (F10).", reason);
+                lexicon.Remember("paradeigma", false, true);
+
                 var token = new TypingToken();
                 foreach (char key in "paradeigma") token.Append(key);
                 token.EndWith('.');
                 Equal("paradeigma", token.Keys);
                 Equal(".", token.Punctuation);
                 if (token.Append('c') || !token.Blocked) throw new Exception("Dotted name was not protected.");
+                token.FinishSpace();
+                if (token.Previous != null) throw new Exception("Protected text was retained for F9.");
+                foreach (char key in "paradeigma") token.Append(key);
+                token.EndWith('.');
+                token.FinishSpace();
+                token.FinishSpace();
+                Equal("paradeigma", token.Previous.Keys);
+                Equal(".", token.Previous.Punctuation);
+                if (token.Previous.Spaces != 2 || token.Current != null)
+                    throw new Exception("Previous word and its spaces were not retained.");
+                Equal("παράδειγμα", lexicon.Convert(token.Previous.Keys, false));
+                token.Append('a');
+                if (token.Previous != null) throw new Exception("Typing a new word did not clear the previous word.");
+                token.FinishSpace();
                 token.Clear(false);
+                if (token.Previous != null) throw new Exception("Reset did not clear the previous word.");
                 foreach (char key in "Paradeigma") token.Append(key);
                 if (TypingToken.LooksLikeIdentifier(token.Keys) || TypingToken.LooksLikeIdentifier("PARADEIGMA") ||
                     !TypingToken.LooksLikeIdentifier("userName") || !TypingToken.LooksLikeIdentifier("EventHandler"))

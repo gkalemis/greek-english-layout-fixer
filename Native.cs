@@ -139,7 +139,7 @@ namespace LayoutFix
             var inputs = new List<Input>();
             for (int i = 0; i < backspaces; i++) AddKey(inputs, 0x08, 0, 0);
             foreach (char character in word) AddKey(inputs, 0, character, 4);
-            if (ending == " ") AddKey(inputs, 0x20, 0, 0);
+            for (int i = 0; i < ending.Length; i++) AddKey(inputs, 0x20, 0, 0);
             return Send(inputs);
         }
 
