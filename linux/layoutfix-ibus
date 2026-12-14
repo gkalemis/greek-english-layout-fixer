@@ -18,7 +18,7 @@ from layoutfix_settings import CONFIG, load_settings
 COMPONENT = "org.freedesktop.IBus.LayoutFix"
 GNOME_SERVICE = "org.gkalemis.LayoutFix.Gnome"
 GNOME_PATH = "/org/gkalemis/LayoutFix/Gnome"
-SOURCES = {"layoutfix-en": ("English", "en", "us"), "layoutfix-el": ("Ελληνικά", "el", "gr")}
+SOURCES = {"layoutfix-en": "en", "layoutfix-el": "el"}
 WORD_AT_CURSOR = re.compile(r"(?:^|\s)([^\s]+?)([.,!?]{0,3})( {0,16})$")
 WORDS = {
     "en": re.compile(r"(?:;?[A-Za-z])+"),
@@ -106,7 +106,7 @@ class Engine(IBus.Engine):
     def __init__(self, connection, path, name, request, desktop):
         super().__init__(connection=connection, object_path=path, engine_name=name, has_focus_id=True)
         self.name = name
-        self.language = SOURCES[name][1]
+        self.language = SOURCES[name]
         self.desktop = desktop
         self.focus_id = ""
         self.request = request
@@ -262,16 +262,11 @@ def main():
             if bus.request_name(COMPONENT, 0) != 1:
                 sys.exit("Could not claim the LayoutFix IBus service name.")
         else:
-            component = IBus.Component.new(
-                COMPONENT, "Greek–English layout correction", "0.1.0", "MIT",
-                "George Kalemis", "https://github.com/gkalemis/greek-english-layout-fixer", "", "",
-            )
-            for name, (label, language, layout) in SOURCES.items():
-                component.add_engine(IBus.EngineDesc.new(
-                    name, f"LayoutFix ({label})", "Greek–English layout correction",
-                    language, "MIT", "George Kalemis", "", layout,
-                ))
-            if not bus.register_component(component):
+            component_path = directory / "layoutfix.xml"
+            if not component_path.is_file():
+                component_path = Path("/usr/share/ibus/component/layoutfix.xml")
+            component = IBus.Component.new_from_file(str(component_path))
+            if component is None or not bus.register_component(component):
                 sys.exit("Could not register LayoutFix with IBus.")
         loop = GLib.MainLoop()
         bus.connect("disconnected", lambda *_: loop.quit())

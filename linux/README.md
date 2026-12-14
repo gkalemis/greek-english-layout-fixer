@@ -1,4 +1,4 @@
-# LayoutFix για Linux (0.1.0 alpha2)
+# LayoutFix για Linux (v0.1.9-alpha)
 
 Το LayoutFix λειτουργεί ως πηγή εισόδου IBus και χρησιμοποιεί τα ίδια
 ελληνικά και αγγλικά λεξικά και τους ίδιους κανόνες διόρθωσης με την έκδοση
@@ -9,14 +9,14 @@ email, καθώς και πεδία που αναγνωρίζονται από �
 
 ## Εγκατάσταση από πακέτο .deb
 
-Κατέβασε το [πακέτο alpha2 για amd64](https://github.com/gkalemis/greek-english-layout-fixer/releases/download/v0.1.0-linux-alpha2/layoutfix_0.1.0.alpha2_amd64.deb).
+Κατέβασε το [πακέτο v0.1.9-alpha για amd64](https://github.com/gkalemis/greek-english-layout-fixer/releases/download/v0.1.9-alpha-linux/layoutfix_0.1.9.alpha_amd64.deb).
 Από τον φάκελο λήψης, εκτέλεσε:
 
 ```sh
-sudo apt install ./layoutfix_0.1.0.alpha2_amd64.deb
+sudo apt install ./layoutfix_0.1.9.alpha_amd64.deb
 ```
 
-Η ίδια εντολή χρησιμοποιείται για αναβάθμιση από το alpha1. Οι προτιμήσεις
+Η ίδια εντολή χρησιμοποιείται για αναβάθμιση από παλαιότερη έκδοση του LayoutFix για Linux. Οι προτιμήσεις
 και το προσωπικό λεξικό διατηρούνται. Για πακέτο arm64, δες παρακάτω πώς να
 το δημιουργήσεις από τον πηγαίο κώδικα.
 
@@ -33,10 +33,13 @@ sudo apt install ./layoutfix_0.1.0.alpha2_amd64.deb
 
 ```sh
 ./linux/build-deb.sh
-sudo apt install ./linux/artifacts/layoutfix_0.1.0~alpha2_$(dpkg --print-architecture).deb
+sudo apt install ./linux/artifacts/layoutfix_0.1.9~alpha_$(dpkg --print-architecture).deb
 ```
 
-Το πακέτο περιλαμβάνει το περιβάλλον εκτέλεσης .NET.
+Το πακέτο περιλαμβάνει το περιβάλλον εκτέλεσης .NET. Η έκδοση Linux ακολουθεί
+την έκδοση Windows που ορίζεται στο `AboutForm.cs`. Το πακέτο Debian
+χρησιμοποιεί `0.1.9~alpha`, ώστε η προέκδοση να προηγείται της τελικής
+έκδοσης στην ταξινόμηση του `apt`.
 
 ## Δοκιμή απευθείας από τον πηγαίο κώδικα
 
@@ -63,7 +66,7 @@ GNOME, χρησιμοποίησε την εγκατάσταση μέσω `.deb`.
 
 ## Ρυθμίσεις στο GNOME
 
-Από την έκδοση `0.1.0~alpha2`, το πακέτο εγκαθιστά την εφαρμογή
+Το πακέτο εγκαθιστά την εφαρμογή
 **Ρυθμίσεις LayoutFix** και την επέκταση **LayoutFix** για το GNOME Shell.
 Αποσυνδέσου και συνδέσου ξανά μετά την εγκατάσταση. Ενεργοποίησε την επέκταση
 από την εφαρμογή **Επεκτάσεις** ή με την εντολή:

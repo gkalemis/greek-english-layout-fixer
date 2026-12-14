@@ -9,9 +9,16 @@ case "$arch" in
     *) echo "Unsupported architecture: $arch" >&2; exit 1 ;;
 esac
 
+windows_version=$(sed -n 's/^[[:space:]]*internal const string Version = "\([^"]*\)";$/\1/p' ../AboutForm.cs)
+ibus_version=$(sed -n 's/^[[:space:]]*<version>\([^<]*\)<\/version>$/\1/p' layoutfix.xml)
+if [ -z "$windows_version" ] || [ "$windows_version" != "$ibus_version" ]; then
+    echo "The IBus component version must match ProjectInfo.Version in AboutForm.cs." >&2
+    exit 1
+fi
+version=$(printf '%s' "$windows_version" | sed -E 's/-(alpha|beta|rc)/~\1/')
+
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-version=0.1.0~alpha2
 output="artifacts/layoutfix_${version}_${arch}.deb"
 
 "${LAYOUTFIX_DOTNET:-dotnet}" publish LayoutFix.Linux.csproj -c Release \
