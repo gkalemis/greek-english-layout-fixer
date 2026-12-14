@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=LayoutFix Settings
+Name[el]=Ρυθμίσεις LayoutFix
+Exec=/usr/lib/layoutfix/layoutfix-settings
+Icon=preferences-desktop-keyboard
+Terminal=false
+Categories=Settings;

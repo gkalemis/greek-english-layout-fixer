@@ -1,17 +1,23 @@
 #!/usr/bin/python3
+from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+from time import monotonic
 import unicodedata
 
 import gi
 
 gi.require_version("IBus", "1.0")
-from gi.repository import GLib, IBus
+from gi.repository import Gio, GLib, IBus
+
+from layoutfix_settings import CONFIG, load_settings
 
 COMPONENT = "org.freedesktop.IBus.LayoutFix"
+GNOME_SERVICE = "org.gkalemis.LayoutFix.Gnome"
+GNOME_PATH = "/org/gkalemis/LayoutFix/Gnome"
 SOURCES = {"layoutfix-en": ("English", "en", "us"), "layoutfix-el": ("Ελληνικά", "el", "gr")}
 WORD_AT_CURSOR = re.compile(r"(?:^|\s)([^\s]+?)([.,!?]{0,3})( {0,16})$")
 WORDS = {
@@ -46,10 +52,63 @@ def candidate(before, after, language, manual, delimiter):
     return word, normalized, punctuation + spaces
 
 
+@dataclass(frozen=True)
+class Edit:
+    prefix: str
+    suffix: str
+    original: str
+    replacement: str
+    word: str
+    language: str
+
+
+@dataclass(frozen=True)
+class SwitchedEdit:
+    edit: Edit
+    window: str
+    focus_id: str
+    source: str
+    target: str
+    expires: float
+
+
+class Desktop:
+    def __init__(self):
+        try:
+            self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        except GLib.Error:
+            self.bus = None
+        self.pending = None
+
+    def context(self):
+        if self.bus is not None:
+            try:
+                reply = self.bus.call_sync(
+                    GNOME_SERVICE, GNOME_PATH, GNOME_SERVICE, "GetContext",
+                    None, GLib.VariantType.new("(sss)"),
+                    Gio.DBusCallFlags.NO_AUTO_START, 150, None,
+                )
+                return reply.unpack()
+            except GLib.Error:
+                pass
+        return "", "", ""
+
+    def switch(self, window, source, target):
+        if self.bus is not None:
+            self.bus.call(
+                GNOME_SERVICE, GNOME_PATH, GNOME_SERVICE, "Switch",
+                GLib.Variant("(sss)", (window, source, target)), None,
+                Gio.DBusCallFlags.NO_AUTO_START, 500, None, None,
+            )
+
+
 class Engine(IBus.Engine):
-    def __init__(self, connection, path, language, request):
-        super().__init__(connection=connection, object_path=path)
-        self.language = language
+    def __init__(self, connection, path, name, request, desktop):
+        super().__init__(connection=connection, object_path=path, engine_name=name, has_focus_id=True)
+        self.name = name
+        self.language = SOURCES[name][1]
+        self.desktop = desktop
+        self.focus_id = ""
         self.request = request
         self.capabilities = 0
         self.purpose = IBus.InputPurpose.FREE_FORM
@@ -70,8 +129,17 @@ class Engine(IBus.Engine):
     def do_focus_out(self):
         self.last_edit = None
 
+    def do_focus_in_id(self, object_path, client):
+        self.focus_id = object_path
+        self.do_focus_in()
+
+    def do_focus_out_id(self, object_path):
+        self.focus_id = ""
+        self.do_focus_out()
+
     def do_reset(self):
         self.last_edit = None
+        self.desktop.pending = None
 
     def do_enable(self):
         self.get_surrounding_text()
@@ -83,6 +151,7 @@ class Engine(IBus.Engine):
         if state & IBus.ModifierType.RELEASE_MASK:
             return False
         previous_edit, self.last_edit = self.last_edit, None
+        switched, self.desktop.pending = self.desktop.pending, None
         if keyval not in (IBus.KEY_space, IBus.KEY_comma, IBus.KEY_F9, IBus.KEY_F10):
             return False
         if (state & SHORTCUT_MODIFIERS or self.purpose not in ALLOWED_PURPOSES
@@ -95,17 +164,32 @@ class Engine(IBus.Engine):
             return False
         before, after = text[:cursor], text[cursor:]
 
+        switch_layout, rules = load_settings()
+        window, app, source = self.desktop.context() if rules or switch_layout or switched else ("", "", "")
+        mode = rules.get(app, "automatic")
+        if mode == "disabled" or (rules and not app):
+            return False
+
         if keyval == IBus.KEY_F10:
+            restore_source = None
+            if (switched and monotonic() < switched.expires and switched.window == window
+                    and switched.target == source == self.name
+                    and switched.focus_id == self.focus_id):
+                previous_edit, restore_source = switched.edit, switched.source
             if previous_edit is None:
                 return False
-            prefix, suffix, original, replacement, word = previous_edit
-            if (before, after) != (prefix + replacement, suffix):
+            edit = previous_edit
+            if (before, after) != (edit.prefix + edit.replacement, edit.suffix):
                 return False
-            self.replace(replacement, original)
-            self.request("block", self.language, word)
+            self.replace(edit.replacement, edit.original)
+            self.request("block", edit.language, edit.word)
+            if restore_source:
+                self.desktop.switch(window, source, restore_source)
             return True
 
         manual = keyval == IBus.KEY_F9
+        if mode == "manual" and not manual:
+            return False
         delimiter = "" if manual else " " if keyval == IBus.KEY_space else ","
         match = candidate(before, after, self.language, manual, delimiter)
         if match is None:
@@ -117,9 +201,16 @@ class Engine(IBus.Engine):
         original += ending
         replacement = corrected + ending + delimiter
         self.replace(original, replacement)
-        self.last_edit = (before[:-len(original)], after, original + delimiter, replacement, word)
+        self.last_edit = Edit(before[:-len(original)], after, original + delimiter,
+                              replacement, word, self.language)
         if manual:
             self.request("allow", self.language, word)
+        if switch_layout and window and source == self.name:
+            target = "layoutfix-el" if self.language == "en" else "layoutfix-en"
+            if self.focus_id:
+                self.desktop.pending = SwitchedEdit(
+                    self.last_edit, window, self.focus_id, source, target, monotonic() + 5)
+            self.desktop.switch(window, source, target)
         return True
 
     def replace(self, original, replacement):
@@ -133,20 +224,20 @@ class Factory(IBus.Factory):
         self.connection = connection
         self.request = request
         self.engine_id = 0
+        self.desktop = Desktop()
 
     def do_create_engine(self, name):
         if name not in SOURCES:
             return None
         self.engine_id += 1
         path = f"/org/freedesktop/IBus/LayoutFix/Engine/{self.engine_id}"
-        return Engine(self.connection, path, SOURCES[name][1], self.request)
+        return Engine(self.connection, path, name, self.request, self.desktop)
 
 
 def main():
     directory = Path(__file__).resolve().parent
     packaged_worker = directory / "worker" / "LayoutFix.Linux"
     local_worker = directory / "bin" / "Release" / "net8.0" / "LayoutFix.Linux.dll"
-    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     dotnet = os.environ.get("LAYOUTFIX_DOTNET", "dotnet")
     worker_command = [str(packaged_worker)] if packaged_worker.is_file() else [dotnet, str(local_worker)]
     IBus.init()
@@ -155,7 +246,7 @@ def main():
         sys.exit("LayoutFix requires a running IBus session.")
 
     with subprocess.Popen(
-        [*worker_command, str(config / "layoutfix" / "preferences.tsv")],
+        [*worker_command, str(CONFIG / "preferences.tsv")],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
     ) as process:
         def request(action, language, word):

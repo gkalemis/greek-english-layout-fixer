@@ -1,0 +1,81 @@
+#!/usr/bin/python3
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gio, Gtk
+
+from layoutfix_settings import MODES, load_settings, save_settings
+
+
+class Settings(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Ρυθμίσεις LayoutFix")
+        self.set_default_size(500, 300)
+        switch, rules = load_settings()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=18)
+        self.add(box)
+        self.switch = Gtk.CheckButton(label="Αλλαγή πηγής εισόδου μετά τη διόρθωση")
+        self.switch.set_active(switch)
+        box.pack_start(self.switch, False, False, 0)
+        box.pack_start(Gtk.Label(label="Κανόνες ανά εφαρμογή", xalign=0), False, False, 0)
+
+        self.apps = Gtk.ComboBoxText()
+        installed = sorted(
+            ((item.get_id(), item.get_display_name()) for item in Gio.AppInfo.get_all()
+             if item.get_id() and item.should_show()), key=lambda pair: pair[1].casefold())
+        for app_id, name in installed:
+            self.apps.append(app_id, f"{name} ({app_id})")
+        for app_id in sorted(set(rules) - dict(installed).keys()):
+            self.apps.append(app_id, app_id)
+        self.apps.set_active(0)
+        self.rules = rules
+        self.mode = Gtk.ComboBoxText()
+        for value, label in MODES.items():
+            self.mode.append(value, label)
+        self.apps.connect("changed", self.show_rule)
+        self.mode.connect("changed", self.change_rule)
+        box.pack_start(self.apps, False, False, 0)
+        box.pack_start(self.mode, False, False, 0)
+        self.show_rule()
+
+        note = Gtk.Label(label="Ενεργοποίησε την επέκταση LayoutFix στο GNOME και πρόσθεσε "
+                               "τις δύο πηγές εισόδου LayoutFix για αυτόματη εναλλαγή.",
+                         xalign=0, wrap=True)
+        box.pack_start(note, False, False, 0)
+        self.status = Gtk.Label(xalign=0, wrap=True)
+        box.pack_start(self.status, False, False, 0)
+        save = Gtk.Button(label="Αποθήκευση", halign=Gtk.Align.END)
+        save.connect("clicked", self.save)
+        box.pack_end(save, False, False, 0)
+
+    def show_rule(self, *_):
+        self.mode.set_active_id(self.rules.get(self.apps.get_active_id(), "automatic"))
+
+    def change_rule(self, *_):
+        app_id = self.apps.get_active_id()
+        mode = self.mode.get_active_id()
+        if app_id and mode:
+            if mode == "automatic":
+                self.rules.pop(app_id, None)
+            else:
+                self.rules[app_id] = mode
+
+    def save(self, *_):
+        try:
+            save_settings(self.switch.get_active(), self.rules)
+            self.status.set_text("Οι ρυθμίσεις αποθηκεύτηκαν.")
+        except OSError as error:
+            self.status.set_text(f"Αποτυχία αποθήκευσης: {error}")
+
+
+app = Gtk.Application(application_id="org.gkalemis.LayoutFix.Settings")
+
+
+def activate(application):
+    window = application.get_active_window() or Settings(application)
+    window.show_all()
+    window.present()
+
+
+app.connect("activate", activate)
+app.run()

@@ -1,0 +1,7 @@
+{
+  "uuid": "layoutfix@gkalemis.github.com",
+  "name": "LayoutFix",
+  "description": "Per-app correction rules and automatic LayoutFix input-source switching",
+  "shell-version": ["46", "47", "48", "49", "50"],
+  "url": "https://github.com/gkalemis/greek-english-layout-fixer"
+}
