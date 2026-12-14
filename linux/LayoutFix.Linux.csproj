@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>LayoutFix.Linux</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Lexicon.cs" Link="Lexicon.cs" />
+    <Compile Include="../TypingToken.cs" Link="TypingToken.cs" />
+    <EmbeddedResource Include="../el*.txt;../en*.txt" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Target Name="CopyRuntimeNotices" AfterTargets="Publish" Condition="'$(SelfContained)' == 'true'">
+    <ItemGroup>
+      <RuntimeNotice Include="@(ResolvedRuntimePack->WithMetadataValue('FrameworkName', 'Microsoft.NETCore.App')->'%(PackageDirectory)/LICENSE.TXT')" />
+      <RuntimeNotice Include="@(ResolvedRuntimePack->WithMetadataValue('FrameworkName', 'Microsoft.NETCore.App')->'%(PackageDirectory)/THIRD-PARTY-NOTICES.TXT')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(RuntimeNotice)" DestinationFolder="$(PublishDir)" />
+  </Target>
+</Project>

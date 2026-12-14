@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component>
+  <name>org.freedesktop.IBus.LayoutFix</name>
+  <description>Greek–English layout correction</description>
+  <exec>/usr/lib/layoutfix/layoutfix-ibus --ibus</exec>
+  <version>0.1.0</version>
+  <author>George Kalemis</author>
+  <license>MIT</license>
+  <homepage>https://github.com/gkalemis/greek-english-layout-fixer</homepage>
+  <textdomain>layoutfix</textdomain>
+  <engines>
+    <engine>
+      <name>layoutfix-en</name>
+      <longname>LayoutFix (English)</longname>
+      <description>Greek–English layout correction</description>
+      <language>en</language>
+      <license>MIT</license>
+      <author>George Kalemis</author>
+      <layout>us</layout>
+    </engine>
+    <engine>
+      <name>layoutfix-el</name>
+      <longname>LayoutFix (Ελληνικά)</longname>
+      <description>Greek–English layout correction</description>
+      <language>el</language>
+      <license>MIT</license>
+      <author>George Kalemis</author>
+      <layout>gr</layout>
+    </engine>
+  </engines>
+</component>

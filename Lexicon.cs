@@ -317,7 +317,7 @@ namespace LayoutFix
             return words;
         }
 
-        private static string EncodeGreek(string word)
+        internal static string EncodeGreek(string word)
         {
             var keys = new StringBuilder();
             foreach (char typed in word)

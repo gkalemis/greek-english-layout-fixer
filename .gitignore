@@ -16,3 +16,6 @@ preferences.tsv
 *.tmp
 Thumbs.db
 
+
+# Python bytecode
+__pycache__/
