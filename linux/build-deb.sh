@@ -15,7 +15,9 @@ if [ -z "$windows_version" ] || [ "$windows_version" != "$ibus_version" ]; then
     echo "The IBus component version must match ProjectInfo.Version in AboutForm.cs." >&2
     exit 1
 fi
-version=$(printf '%s' "$windows_version" | sed -E 's/-(alpha|beta|rc)/~\1/')
+# Debian revision for packaging updates within the shared application version.
+revision=1
+version=$(printf '%s' "$windows_version" | sed -E 's/-(alpha|beta|rc)/~\1/')-$revision
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT

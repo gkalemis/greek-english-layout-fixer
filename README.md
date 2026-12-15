@@ -8,7 +8,7 @@
 ## Εκδόσεις
 
 - **Windows x64** · Φορητή εφαρμογή. Δες τη λήψη και τις οδηγίες παρακάτω.
-- **Linux x64 (v0.1.9-alpha)** · Πηγή εισόδου IBus με αυτόματη διόρθωση, **F9** και **F10**. Στο GNOME, η εφαρμογή **Ρυθμίσεις LayoutFix** ορίζει κανόνες ανά εφαρμογή και προαιρετική εναλλαγή πηγής εισόδου μετά τη διόρθωση. [Λήψη για Linux](https://github.com/gkalemis/greek-english-layout-fixer/releases/tag/v0.1.9-alpha-linux) · [Οδηγίες για Linux](linux/README.md).
+- **Linux x64 (v0.1.9-alpha)** · Πηγή εισόδου IBus με αυτόματη διόρθωση, **F9** και **F10**. Στο GNOME, η εφαρμογή **Ρυθμίσεις LayoutFix** ορίζει κανόνες ανά εφαρμογή και προαιρετική εναλλαγή πηγής εισόδου μετά τη διόρθωση. [Λήψη για Linux](https://github.com/gkalemis/greek-english-layout-fixer/releases/tag/v0.1.9-alpha-linux-1) · [Οδηγίες για Linux](linux/README.md).
 
 Οι παρακάτω ενότητες περιγράφουν την έκδοση για Windows.
 

@@ -9,11 +9,11 @@ email, καθώς και πεδία που αναγνωρίζονται από �
 
 ## Εγκατάσταση από πακέτο .deb
 
-Κατέβασε το [πακέτο v0.1.9-alpha για amd64](https://github.com/gkalemis/greek-english-layout-fixer/releases/download/v0.1.9-alpha-linux/layoutfix_0.1.9.alpha_amd64.deb).
+Κατέβασε το [πακέτο v0.1.9-alpha για amd64](https://github.com/gkalemis/greek-english-layout-fixer/releases/download/v0.1.9-alpha-linux-1/layoutfix_0.1.9.alpha-1_amd64.deb).
 Από τον φάκελο λήψης, εκτέλεσε:
 
 ```sh
-sudo apt install ./layoutfix_0.1.9.alpha_amd64.deb
+sudo apt install ./layoutfix_0.1.9.alpha-1_amd64.deb
 ```
 
 Η ίδια εντολή χρησιμοποιείται για αναβάθμιση από παλαιότερη έκδοση του LayoutFix για Linux. Οι προτιμήσεις
@@ -33,12 +33,12 @@ sudo apt install ./layoutfix_0.1.9.alpha_amd64.deb
 
 ```sh
 ./linux/build-deb.sh
-sudo apt install ./linux/artifacts/layoutfix_0.1.9~alpha_$(dpkg --print-architecture).deb
+sudo apt install ./linux/artifacts/layoutfix_0.1.9~alpha-1_$(dpkg --print-architecture).deb
 ```
 
 Το πακέτο περιλαμβάνει το περιβάλλον εκτέλεσης .NET. Η έκδοση Linux ακολουθεί
 την έκδοση Windows που ορίζεται στο `AboutForm.cs`. Το πακέτο Debian
-χρησιμοποιεί `0.1.9~alpha`, ώστε η προέκδοση να προηγείται της τελικής
+χρησιμοποιεί `0.1.9~alpha-1` για αυτή την αναθεώρηση του πακέτου, ώστε η προέκδοση να προηγείται της τελικής
 έκδοσης στην ταξινόμηση του `apt`.
 
 ## Δοκιμή απευθείας από τον πηγαίο κώδικα
@@ -58,6 +58,10 @@ dotnet build linux -c Release
 GNOME, χρησιμοποίησε την εγκατάσταση μέσω `.deb`.
 
 ## Διόρθωση και αναίρεση
+
+Στο **LayoutFix (Ελληνικά)** πάτησε το πλήκτρο δεξιά από το **Λ** και μετά
+το φωνήεν για να γράψεις, για παράδειγμα, **ά**. Με **Shift** στο ίδιο
+πλήκτρο και έπειτα **ι** ή **υ** βάζεις διαλυτικά (**ϊ**, **ϋ**).
 
 - Στο **LayoutFix (English)** γράψε `paradeigma` και πάτησε κενό. Θα εμφανιστεί **παράδειγμα** και το κενό.
 - Στο **LayoutFix (Ελληνικά)** γράψε `φιρεφοχ` και πάτησε κόμμα. Θα εμφανιστεί **Firefox,**.

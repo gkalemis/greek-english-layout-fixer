@@ -102,7 +102,7 @@ class Desktop:
             )
 
 
-class Engine(IBus.Engine):
+class Engine(IBus.EngineSimple):
     def __init__(self, connection, path, name, request, desktop):
         super().__init__(connection=connection, object_path=path, engine_name=name, has_focus_id=True)
         self.name = name
@@ -123,21 +123,27 @@ class Engine(IBus.Engine):
         self.last_edit = None
 
     def do_focus_in(self):
+        IBus.EngineSimple.do_focus_in(self)
         self.last_edit = None
         self.get_surrounding_text()
 
     def do_focus_out(self):
+        IBus.EngineSimple.do_focus_out(self)
         self.last_edit = None
 
     def do_focus_in_id(self, object_path, client):
         self.focus_id = object_path
-        self.do_focus_in()
+        IBus.EngineSimple.do_focus_in_id(self, object_path, client)
+        self.last_edit = None
+        self.get_surrounding_text()
 
     def do_focus_out_id(self, object_path):
         self.focus_id = ""
-        self.do_focus_out()
+        IBus.EngineSimple.do_focus_out_id(self, object_path)
+        self.last_edit = None
 
     def do_reset(self):
+        IBus.EngineSimple.do_reset(self)
         self.last_edit = None
         self.desktop.pending = None
 
@@ -145,15 +151,18 @@ class Engine(IBus.Engine):
         self.get_surrounding_text()
 
     def do_disable(self):
+        IBus.EngineSimple.do_reset(self)
         self.last_edit = None
 
     def do_process_key_event(self, keyval, keycode, state):
+        # Let IBus handle dead keys and Compose before trying to correct a word.
+        composed = IBus.EngineSimple.do_process_key_event(self, keyval, keycode, state)
         if state & IBus.ModifierType.RELEASE_MASK:
-            return False
+            return composed
         previous_edit, self.last_edit = self.last_edit, None
         switched, self.desktop.pending = self.desktop.pending, None
-        if keyval not in (IBus.KEY_space, IBus.KEY_comma, IBus.KEY_F9, IBus.KEY_F10):
-            return False
+        if composed or keyval not in (IBus.KEY_space, IBus.KEY_comma, IBus.KEY_F9, IBus.KEY_F10):
+            return composed
         if (state & SHORTCUT_MODIFIERS or self.purpose not in ALLOWED_PURPOSES
                 or self.hints & PRIVATE_HINTS
                 or not self.capabilities & IBus.Capabilite.SURROUNDING_TEXT):
