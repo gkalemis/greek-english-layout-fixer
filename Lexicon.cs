@@ -24,6 +24,7 @@ namespace LayoutFix
         private volatile Vocabulary vocabulary;
         private List<PersonalWord> personalWords = new List<PersonalWord>();
         private Dictionary<string, bool> preferences = new Dictionary<string, bool>();
+        private Dictionary<string, string> mappings = new Dictionary<string, string>();
         private readonly string preferencesPath;
 
         internal Lexicon(string preferencesPath)
@@ -34,6 +35,10 @@ namespace LayoutFix
                 foreach (string line in File.ReadLines(preferencesPath))
                 {
                     string[] fields = line.Split('\t');
+                    if (fields.Length == 4 && fields[0] == "map" &&
+                        (fields[1] == "en" || fields[1] == "el") && IsKeySequence(fields[2]) &&
+                        ValidReplacement(fields[3]))
+                        mappings[PreferenceKey(fields[2], fields[1] == "el")] = fields[3];
                     if (fields.Length != 3) continue;
 
                     PersonalWord word;
@@ -91,6 +96,12 @@ namespace LayoutFix
                 return allowed ? Convert(keys, fromGreek) : null;
             }
 
+            string custom = Mapping(keys, fromGreek);
+            if (custom != null)
+            {
+                reason = "Εφαρμόστηκε προσωπική αντιστοίχιση.";
+                return custom;
+            }
             reason = "Η λέξη έχει λιγότερα από τρία γράμματα.";
             if (LetterCount(key) < 3) return null;
             bool validSource = fromGreek
@@ -113,6 +124,8 @@ namespace LayoutFix
         internal string Convert(string keys, bool fromGreek)
         {
             Vocabulary words = vocabulary;
+            string custom = Mapping(keys, fromGreek);
+            if (custom != null) return custom;
             string target = TargetKeys(words, keys.ToLowerInvariant(), fromGreek);
             return target == null ? Render(keys, !fromGreek) : RenderTarget(words, keys, target, fromGreek);
         }
@@ -207,21 +220,61 @@ namespace LayoutFix
             preferences[key] = allow;
         }
 
+        internal IEnumerable<KeyValuePair<string, string>> Mappings
+        {
+            get { return new Dictionary<string, string>(mappings); }
+        }
+
+        internal string Mapping(string keys, bool greek)
+        {
+            string value;
+            return mappings.TryGetValue(PreferenceKey(keys, greek), out value) ? value : null;
+        }
+
+        internal static bool ValidReplacement(string value)
+        {
+            return !String.IsNullOrWhiteSpace(value) && value.Length <= 120 &&
+                Regex.IsMatch(value, @"\A[\p{L}\p{Nd}][\p{L}\p{Nd} .,'’\-!?]*\z");
+        }
+
+        internal void SetMapping(string keys, bool greek, string value)
+        {
+            if (!IsKeySequence(keys) || Render(keys, greek) == null ||
+                (value != null && !ValidReplacement(value)))
+                throw new FormatException("Γράψε λέξη ή φράση έως 120 χαρακτήρες με γράμματα, αριθμούς και απλή στίξη.");
+            var next = new Dictionary<string, string>(mappings);
+            var rules = new Dictionary<string, bool>(preferences);
+            string key = PreferenceKey(keys, greek);
+            if (value == null) next.Remove(key);
+            else next[key] = value;
+            rules.Remove(key);
+            Save(personalWords, rules, next);
+            preferences = rules;
+            mappings = next;
+        }
+
         internal void Save()
         {
-            Save(personalWords, preferences);
+            Save(personalWords, preferences, mappings);
         }
 
         internal void ReplacePersonalData(List<PersonalWord> words, Dictionary<string, bool> rules)
         {
+            ReplacePersonalData(words, rules, mappings);
+        }
+
+        internal void ReplacePersonalData(List<PersonalWord> words, Dictionary<string, bool> rules,
+            Dictionary<string, string> nextMappings)
+        {
             var next = new Vocabulary(baseEnglish, baseGreek, words);
-            Save(words, rules);
+            Save(words, rules, nextMappings);
+            mappings = nextMappings;
             personalWords = words;
             preferences = rules;
             vocabulary = next;
         }
 
-        private void Save(IEnumerable<PersonalWord> words, IDictionary<string, bool> rules)
+        private void Save(IEnumerable<PersonalWord> words, IDictionary<string, bool> rules, IDictionary<string, string> replacements)
         {
             if (preferencesPath == null) return;
             Directory.CreateDirectory(Path.GetDirectoryName(preferencesPath));
@@ -229,6 +282,8 @@ namespace LayoutFix
             foreach (KeyValuePair<string, bool> entry in rules)
                 lines.Add(entry.Key + "\t" + (entry.Value ? "allow" : "block"));
             foreach (PersonalWord word in words) lines.Add("word\t" + word.Language + "\t" + word.Display);
+            foreach (var pair in replacements)
+                lines.Add("map\t" + pair.Key + "\t" + pair.Value);
             string tempPath = preferencesPath + ".tmp";
             File.WriteAllLines(tempPath, lines, new UTF8Encoding(false));
             if (File.Exists(preferencesPath)) File.Replace(tempPath, preferencesPath, null);

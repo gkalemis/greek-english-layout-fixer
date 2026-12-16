@@ -157,6 +157,24 @@ namespace LayoutFix
                 Equal(null, lexicon.Suggest("zzzz", false));
                 lexicon.ReplacePersonalData(new List<PersonalWord>(), new Dictionary<string, bool>());
                 Equal(null, new Lexicon(settings).Suggest("helionimbus", true));
+                lexicon.SetMapping("gkalemis", false, "Γεώργιος Καλέμης");
+                lexicon.SetMapping("gemini", true, "Gemini");
+                lexicon.ReplacePersonalData(personal, new Dictionary<string, bool>());
+                lexicon = new Lexicon(settings);
+                Equal("Γεώργιος Καλέμης", lexicon.Suggest("GKALEMIS", false));
+                Equal("Gemini", lexicon.Convert("gemini", true));
+                Equal(null, lexicon.Mapping("gemini", false));
+                Equal("HelioNimbus", lexicon.Suggest("helionimbus", true));
+                lexicon.Remember("gemini", true, false);
+                Equal(null, lexicon.Suggest("gemini", true));
+                lexicon.SetMapping("gemini", true, "Google Gemini");
+                Equal("Google Gemini", lexicon.Suggest("gemini", true));
+                lexicon.SetMapping("gemini", true, null);
+                Equal(null, new Lexicon(settings).Mapping("gemini", true));
+                if (Lexicon.ValidReplacement("bad\trow") || Lexicon.ValidReplacement("bad\nrow") ||
+                    Lexicon.ValidReplacement(" ") || Lexicon.ValidReplacement(new string('a', 121)))
+                    throw new Exception("Invalid replacement accepted.");
+                lexicon.ReplacePersonalData(new List<PersonalWord>(), new Dictionary<string, bool>());
                 File.Delete(csv);
 
                 Console.WriteLine("{0} words, {1} automatic mappings. All checks passed.", lexicon.WordCount, count);

@@ -16,7 +16,7 @@ namespace LayoutFix
             while ((line = Console.ReadLine()) != null)
             {
                 string[] fields = line.Split('\t');
-                Console.WriteLine(fields.Length == 3 ? Process(lexicon, fields) : "");
+                Console.WriteLine((fields.Length == 3 || (fields.Length == 4 && fields[0] == "map")) ? Process(lexicon, fields) : "");
             }
         }
 
@@ -27,8 +27,23 @@ namespace LayoutFix
             if (!Lexicon.IsKeySequence(keys)) return "";
             switch (fields[0])
             {
+                case "lookup":
+                    return lexicon.Mapping(keys, fromGreek);
+                case "map":
+                case "remove":
+                    if (fields[0] == "map" && fields.Length != 4) return "";
+                    try
+                    {
+                        lexicon.SetMapping(keys, fromGreek, fields[0] == "remove" ? null : fields[3]);
+                        return "ok";
+                    }
+                    catch (FormatException) { return "invalid"; }
+                    catch (IOException) { return "error"; }
+                    catch (UnauthorizedAccessException) { return "error"; }
                 case "auto":
-                    return TypingToken.LooksLikeIdentifier(fields[2]) ? "" : lexicon.Suggest(keys, fromGreek);
+                    if (TypingToken.LooksLikeIdentifier(fields[2]) && lexicon.Mapping(keys, fromGreek) == null)
+                        return "";
+                    return lexicon.Suggest(keys, fromGreek);
                 case "manual":
                     return lexicon.Convert(keys, fromGreek);
                 case "allow":

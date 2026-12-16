@@ -11,6 +11,7 @@ namespace LayoutFix
         private readonly Lexicon lexicon;
         private readonly TabControl tabs = new TabControl { Dock = DockStyle.Fill };
         private readonly DataGridView words = Grid();
+        private readonly DataGridView mappings = Grid();
         private readonly DataGridView rules = Grid();
 
         internal PersonalDictionaryForm(Lexicon lexicon)
@@ -58,6 +59,18 @@ namespace LayoutFix
             var ruleTab = new TabPage("Κανόνες F9 / F10");
             ruleTab.Controls.Add(rules);
             tabs.TabPages.Add(ruleTab);
+            mappings.AllowUserToAddRows = false;
+            mappings.Columns.Add("Source", "Αρχική λέξη");
+            mappings.Columns[0].ReadOnly = true;
+            mappings.Columns.Add("Target", "Σωστή λέξη ή φράση");
+            foreach (var pair in lexicon.Mappings)
+            {
+                int row = mappings.Rows.Add(Lexicon.Render(pair.Key.Substring(3), pair.Key.StartsWith("el\t")), pair.Value);
+                mappings.Rows[row].Tag = pair.Key;
+            }
+            var mapTab = new TabPage("Αντιστοιχίσεις Ctrl+F9");
+            mapTab.Controls.Add(mappings);
+            tabs.TabPages.Add(mapTab);
             layout.Controls.Add(tabs);
 
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, AutoSize = true };
@@ -68,7 +81,7 @@ namespace LayoutFix
             save.Click += (s, e) => Save();
             remove.Click += (s, e) =>
             {
-                DataGridView grid = tabs.SelectedIndex == 0 ? words : rules;
+                DataGridView grid = tabs.SelectedIndex == 0 ? words : tabs.SelectedIndex == 1 ? rules : mappings;
                 if (grid.CurrentRow != null && !grid.CurrentRow.IsNewRow) grid.Rows.Remove(grid.CurrentRow);
             };
             import.Click += (s, e) => Import();
@@ -174,7 +187,17 @@ namespace LayoutFix
                     var rule = (KeyValuePair<string, bool>)row.Tag;
                     learned.Add(rule.Key, rule.Value);
                 }
-                lexicon.ReplacePersonalData(new List<PersonalWord>(ReadGrid().Values), learned);
+                mappings.EndEdit();
+                var next = new Dictionary<string, string>();
+                foreach (DataGridViewRow row in mappings.Rows)
+                {
+                    string value = Convert.ToString(row.Cells[1].Value).Trim();
+                    if (!Lexicon.ValidReplacement(value)) throw new FormatException("Έλεγξε την αντιστοίχιση στη γραμμή " + (row.Index + 1));
+                    next.Add((string)row.Tag, value);
+                }
+                foreach (var pair in lexicon.Mappings)
+                    if (!next.ContainsKey(pair.Key) || next[pair.Key] != pair.Value) learned.Remove(pair.Key);
+                lexicon.ReplacePersonalData(new List<PersonalWord>(ReadGrid().Values), learned, next);
                 DialogResult = DialogResult.OK;
             }
             catch (Exception ex) { ShowError(ex.Message); }

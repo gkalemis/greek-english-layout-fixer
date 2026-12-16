@@ -102,6 +102,50 @@ class Desktop:
             )
 
 
+def edit_mapping(desktop, request, language, word):
+    dialog = None
+    try:
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import Gtk
+        dialog = Gtk.Dialog(title="LayoutFix · Προσωπική αντιστοίχιση")
+        current = request("lookup", language, word)
+        if current:
+            dialog.add_button("Αφαίρεση", 1)
+        dialog.add_button("Άκυρο", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Αποθήκευση", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.OK)
+        box = dialog.get_content_area()
+        box.set_spacing(10)
+        box.set_border_width(16)
+        box.add(Gtk.Label(label=f"Αρχική λέξη ({language.upper()})   {word}", xalign=0))
+        box.add(Gtk.Label(label="Σωστή λέξη ή φράση", xalign=0))
+        entry = Gtk.Entry(width_chars=40, activates_default=True)
+        entry.set_text(current or request("manual", language, word))
+        box.add(entry)
+        hint = Gtk.Label(label="Η αλλαγή θα ισχύει από την επόμενη πληκτρολόγηση.")
+        box.add(hint)
+        dialog.show_all()
+        entry.grab_focus()
+        entry.select_region(0, -1)
+        while True:
+            result = dialog.run()
+            if result == 1:
+                status = request("remove", language, word)
+            elif result == Gtk.ResponseType.OK:
+                status = request("map", language, word, entry.get_text().strip())
+            else:
+                break
+            if status == "ok":
+                break
+            hint.set_text("Γράψε έως 120 χαρακτήρες με γράμματα, αριθμούς και απλή στίξη."
+                          if status == "invalid" else "Η αποθήκευση απέτυχε.")
+    finally:
+        if dialog is not None:
+            dialog.destroy()
+        desktop.mapping_open = False
+    return False
+
+
 class Engine(IBus.EngineSimple):
     def __init__(self, connection, path, name, request, desktop):
         super().__init__(connection=connection, object_path=path, engine_name=name, has_focus_id=True)
@@ -159,11 +203,17 @@ class Engine(IBus.EngineSimple):
         composed = IBus.EngineSimple.do_process_key_event(self, keyval, keycode, state)
         if state & IBus.ModifierType.RELEASE_MASK:
             return composed
+        if getattr(self.desktop, "mapping_open", False):
+            return composed
+        if keyval in (IBus.KEY_Control_L, IBus.KEY_Control_R):
+            return False
+        mapping = (keyval == IBus.KEY_F9 and
+                   (state & SHORTCUT_MODIFIERS) == IBus.ModifierType.CONTROL_MASK)
         previous_edit, self.last_edit = self.last_edit, None
         switched, self.desktop.pending = self.desktop.pending, None
         if composed or keyval not in (IBus.KEY_space, IBus.KEY_comma, IBus.KEY_F9, IBus.KEY_F10):
             return composed
-        if (state & SHORTCUT_MODIFIERS or self.purpose not in ALLOWED_PURPOSES
+        if ((state & SHORTCUT_MODIFIERS and not mapping) or self.purpose not in ALLOWED_PURPOSES
                 or self.hints & PRIVATE_HINTS
                 or not self.capabilities & IBus.Capabilite.SURROUNDING_TEXT):
             return False
@@ -179,12 +229,24 @@ class Engine(IBus.EngineSimple):
         if mode == "disabled" or (rules and not app):
             return False
 
-        if keyval == IBus.KEY_F10:
+        if mapping or keyval == IBus.KEY_F10:
             restore_source = None
             if (switched and monotonic() < switched.expires and switched.window == window
                     and switched.target == source == self.name
                     and switched.focus_id == self.focus_id):
                 previous_edit, restore_source = switched.edit, switched.source
+            if mapping:
+                if previous_edit and (before, after) == (previous_edit.prefix + previous_edit.replacement,
+                                                         previous_edit.suffix):
+                    language, word = previous_edit.language, previous_edit.word
+                else:
+                    match = candidate(before, after, self.language, True, "")
+                    if not match:
+                        return False
+                    language, word = self.language, match[1]
+                self.desktop.mapping_open = True
+                GLib.idle_add(edit_mapping, self.desktop, self.request, language, word)
+                return True
             if previous_edit is None:
                 return False
             edit = previous_edit
@@ -215,7 +277,9 @@ class Engine(IBus.EngineSimple):
         if manual:
             self.request("allow", self.language, word)
         if switch_layout and window and source == self.name:
-            target = "layoutfix-el" if self.language == "en" else "layoutfix-en"
+            target = "layoutfix-el" if "Ά" <= corrected[0] <= "ώ" else "layoutfix-en"
+            if target == source:
+                return True
             if self.focus_id:
                 self.desktop.pending = SwitchedEdit(
                     self.last_edit, window, self.focus_id, source, target, monotonic() + 5)
@@ -258,7 +322,11 @@ def main():
         [*worker_command, str(CONFIG / "preferences.tsv")],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
     ) as process:
-        def request(action, language, word):
+        def request(action, language, word, value=None):
+            if value is not None:
+                if any(c in value for c in "\t\r\n"):
+                    return "invalid"
+                word += "\t" + value
             try:
                 process.stdin.write(f"{action}\t{language}\t{word}\n")
                 process.stdin.flush()

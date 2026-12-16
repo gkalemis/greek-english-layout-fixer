@@ -32,6 +32,7 @@ namespace LayoutFix
         private bool quotedCode;
         private volatile bool enabled = true;
         private bool preferencesDirty;
+        private Action pendingMapping;
         internal string LastDecision { get; private set; }
 
         internal Keyboard(Lexicon lexicon, Options options)
@@ -57,6 +58,12 @@ namespace LayoutFix
                 ApplySelection();
                 ApplyLanguageNotice();
                 SavePreferences();
+                var show = pendingMapping;
+                if (show != null && !Native.IsDown(0x78) && !Native.IsDown(0x11))
+                {
+                    pendingMapping = null;
+                    show();
+                }
             };
             timer.Start();
             focusThread = new Thread(WatchFocus) { IsBackground = true, Name = "LayoutFix focus" };
@@ -256,6 +263,37 @@ namespace LayoutFix
             bool control = Native.IsDown(0x11);
             bool altOrWindows = Native.IsDown(0x12) || Native.IsDown(0x5B) || Native.IsDown(0x5C);
 
+            // Preserve the token while Ctrl is pressed, until the shortcut is known.
+            if (key == 0x11 || key == 0xA2 || key == 0xA3) return false;
+            if (key == 0x78 && control && !shift && !altOrWindows)
+            {
+                if (pendingMapping != null) return true;
+                var candidate = token.Current ?? token.Previous;
+                string keys = lastEdit != null ? lastEdit.Keys : candidate == null ? null : candidate.Keys;
+                bool sourceGreek = lastEdit != null ? lastEdit.FromGreek : greek;
+                if (quotedCode || !Lexicon.IsKeySequence(keys) || Lexicon.Render(keys, sourceGreek) == null)
+                {
+                    LastDecision = "Δεν υπάρχει διαθέσιμη λέξη για το Ctrl+F9.";
+                    return false;
+                }
+                Reset(false);
+                pendingMapping = () =>
+                {
+                    IntPtr current;
+                    var active = approvedFocus;
+                    if (!enabled || !TryCurrentLayout(active, out current) || active.Identity != focus.Identity) return;
+                    Enabled = false;
+                    try
+                    {
+                        using (var dialog = new MappingForm(lexicon, keys, sourceGreek))
+                            if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                                LastDecision = "Ενημερώθηκαν οι προσωπικές αντιστοιχίσεις.";
+                    }
+                    finally { Enabled = true; }
+                };
+                return true;
+            }
+
             if (key == 0x77 && control && shift && !altOrWindows)
             {
                 Reset(true);
@@ -363,7 +401,7 @@ namespace LayoutFix
 
             string sequence = word.Keys;
             string original = Lexicon.Render(sequence, greek);
-            if (!manual && (quotedCode || TypingToken.LooksLikeIdentifier(sequence)))
+            if (!manual && (quotedCode || (TypingToken.LooksLikeIdentifier(sequence) && lexicon.Mapping(sequence, greek) == null)))
             {
                 LastDecision = "Η αυτόματη διόρθωση παρέλειψε πιθανό κώδικα ή αναγνωριστικό.";
                 return false;
@@ -385,7 +423,10 @@ namespace LayoutFix
                 return false;
             }
             Reset(manual || newPunctuation.Length > 0);
-            IntPtr switched = SwitchLayout(focus, layout, !greek);
+            bool targetGreek = !greek;
+            if (lexicon.Mapping(sequence, greek) != null)
+                targetGreek = replacement[0] >= 'Ά' && replacement[0] <= 'ώ';
+            IntPtr switched = targetGreek == greek ? IntPtr.Zero : SwitchLayout(focus, layout, targetGreek);
             lastEdit = new Edit(sequence, greek, original + punctuation, replacement + punctuation, ending, layout, switched);
             LastDecision = manual ? "Έγινε χειροκίνητη διόρθωση με F9." : "Έγινε αυτόματη διόρθωση.";
             if (manual) Remember(sequence, greek, true);
